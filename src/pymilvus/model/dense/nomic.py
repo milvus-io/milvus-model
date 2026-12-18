@@ -57,7 +57,7 @@ class NomicEmbeddingFunction(BaseEmbeddingFunction):
 
         embeddings_batch_response = embed.text(
             texts=texts,
-            **self._encode_config
+            **{**self._encode_config, "task_type": task_type},
         )
         return [np.array(embedding) for embedding in embeddings_batch_response["embeddings"]]
 

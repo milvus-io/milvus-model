@@ -11,7 +11,7 @@ from pymilvus.model.utils import import_mistralai
 class MistralAIEmbeddingFunction(BaseEmbeddingFunction):
     def __init__(
         self,
-        api_key: str,
+        api_key: Optional[str] = None,
         model_name: str = "mistral-embed",
         **kwargs,
     ):
@@ -34,7 +34,7 @@ class MistralAIEmbeddingFunction(BaseEmbeddingFunction):
         else:
             self.api_key = api_key
         self.model_name = model_name
-        self.client = Mistral(api_key=api_key)
+        self.client = Mistral(api_key=self.api_key)
         self._encode_config = {"model": model_name, **kwargs}
 
     def encode_queries(self, queries: List[str]) -> List[np.array]:

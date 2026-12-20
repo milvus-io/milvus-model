@@ -5,6 +5,7 @@ from pymilvus.model.reranker.cross_encoder import CrossEncoderRerankFunction
 from pymilvus.model.reranker.jinaai import JinaRerankFunction
 from pymilvus.model.reranker.jev import JevRerankFunction
 from pymilvus.model.reranker.tei import TEIRerankFunction
+from pymilvus.model.reranker.dashscope import DashscopeRerankFunction
 
 __all__ = [
     "CohereRerankFunction",
@@ -14,4 +15,5 @@ __all__ = [
     "JinaRerankFunction",
     "JevRerankFunction",
     "TEIRerankFunction",
+    "DashscopeRerankFunction",
 ]

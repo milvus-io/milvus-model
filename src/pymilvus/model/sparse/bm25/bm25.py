@@ -60,25 +60,24 @@ class BM25EmbeddingFunction(BaseEmbeddingFunction):
         if analyzer and corpus is not None:
             self.fit(corpus)
 
-    def _calc_term_indices(self):
-        for index, word in enumerate(self.idf):
-            self.idf[word][1] = index
+    @staticmethod
+    def _compute_statistics(corpus: List[List[str]]):
+        if not corpus:
+            message = "Cannot fit BM25 on an empty corpus."
+            raise ValueError(message)
 
-    def _compute_statistics(self, corpus: List[str]):
         term_document_frequencies = defaultdict(int)
         total_word_count = 0
         for document in corpus:
             total_word_count += len(document)
-
-            frequencies = defaultdict(int)
-            for word in document:
-                frequencies[word] += 1
-
-            for word, _ in frequencies.items():
+            # Count each term once per document, preserving first-seen column order.
+            for word in dict.fromkeys(document):
                 term_document_frequencies[word] += 1
-            self.corpus_size += 1
-        self.avgdl = total_word_count / self.corpus_size
-        return term_document_frequencies
+
+        if not term_document_frequencies:
+            message = "Cannot fit BM25 because the analyzer produced no terms."
+            raise ValueError(message)
+        return term_document_frequencies, total_word_count / len(corpus)
 
     def _tokenize_corpus(self, corpus: List[str]):
         if self.num_workers == 1:
@@ -86,44 +85,40 @@ class BM25EmbeddingFunction(BaseEmbeddingFunction):
         pool = Pool(self.num_workers)
         return pool.map(self.analyzer, corpus)
 
-    def _calc_idf(self, term_document_frequencies: Dict):
-        # collect idf sum to calculate an average idf for epsilon value
+    def _calc_idf(self, term_document_frequencies: Dict, corpus_size: int):
+        idf = defaultdict(list)
         idf_sum = 0
-        # collect words with negative idf to set them a special epsilon value.
-        # idf can be negative if word is contained in more than half of documents
         negative_idfs = []
-        for word, freq in term_document_frequencies.items():
-            idf = math.log(self.corpus_size - freq + 0.5) - math.log(freq + 0.5)
-            if word not in self.idf:
-                self.idf[word] = [0.0, 0]
-            self.idf[word][0] = idf
-            idf_sum += idf
-            if idf < 0:
+        for index, (word, freq) in enumerate(term_document_frequencies.items()):
+            value = math.log(corpus_size - freq + 0.5) - math.log(freq + 0.5)
+            idf[word] = [value, index]
+            idf_sum += value
+            if value < 0:
                 negative_idfs.append(word)
-        self.average_idf = idf_sum / len(self.idf)
 
-        eps = self.epsilon * self.average_idf
+        average_idf = idf_sum / len(idf)
+        eps = self.epsilon * average_idf
         for word in negative_idfs:
-            self.idf[word][0] = eps
-
-    def _rebuild(self, corpus: List[str]):
-        self._clear()
-        corpus = self._tokenize_corpus(corpus)
-        term_document_frequencies = self._compute_statistics(corpus)
-        self._calc_idf(term_document_frequencies)
-        self._calc_term_indices()
-
-    def _clear(self):
-        self.corpus_size = 0
-        # idf records the (value, index)
-        self.idf = defaultdict(list)
+            idf[word][0] = eps
+        return idf, average_idf
 
     @property
     def dim(self):
         return len(self.idf)
 
     def fit(self, corpus: List[str]):
-        self._rebuild(corpus)
+        """Fit BM25 statistics, keeping the previous fit if analysis or scoring fails.
+
+        Raises ValueError if the corpus is empty or analysis yields no terms.
+        """
+        documents = self._tokenize_corpus(corpus)
+        frequencies, avgdl = self._compute_statistics(documents)
+        idf, average_idf = self._calc_idf(frequencies, len(documents))
+
+        self.corpus_size = len(documents)
+        self.avgdl = avgdl
+        self.idf = idf
+        self.average_idf = average_idf
 
     def _encode_query(self, query: str) -> csr_array:
         terms = self.analyzer(query)

@@ -1,3 +1,4 @@
+import inspect
 from typing import Any, List
 
 from pymilvus.model.base import BaseRerankFunction, RerankResult
@@ -23,9 +24,18 @@ class CrossEncoderRerankFunction(BaseRerankFunction):
         self.device = device
         self.batch_size = batch_size
         self.activation_fct = activation_fct
-        self.model = sentence_transformers.cross_encoder.CrossEncoder(
-            model_name=model_name, device=self.device, default_activation_function=activation_fct
-        )
+        cross_encoder_cls = sentence_transformers.cross_encoder.CrossEncoder
+        # sentence-transformers >= 4 renamed `model_name` -> `model_name_or_path` and
+        # `default_activation_function` -> `activation_fn`, so pass the model positionally
+        # and pick the activation keyword the installed version understands.
+        init_kwargs = {"device": self.device or None}
+        if activation_fct is not None:
+            init_params = inspect.signature(cross_encoder_cls.__init__).parameters
+            activation_key = (
+                "activation_fn" if "activation_fn" in init_params else "default_activation_function"
+            )
+            init_kwargs[activation_key] = activation_fct
+        self.model = cross_encoder_cls(model_name, **init_kwargs)
 
     def __call__(self, query: str, documents: List[str], top_k: int = 5) -> List[RerankResult]:
         query_document_pairs = [[query, doc] for doc in documents]

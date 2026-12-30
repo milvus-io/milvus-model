@@ -51,10 +51,6 @@ jobs:
     name: pip-audit (optional / lazy deps)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Optional third-party SDKs can pull in transitive CVEs before upstream
-    # releases a fix; warn on PRs/pushes without blocking merges, and fail
-    # loudly on scheduled/manual audits.
-    continue-on-error: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -73,6 +69,10 @@ jobs:
         run: python -m pip install --upgrade pip pip-audit
 
       - name: Resolve and audit optional dependency groups
+        # Optional third-party SDKs can pull in transitive CVEs before upstream
+        # releases a fix; warn on PRs/pushes without failing the check, and fail
+        # loudly on scheduled/manual audits.
+        continue-on-error: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         run: |
           set -uo pipefail
           extras=$(python3 -c '

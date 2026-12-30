@@ -1,0 +1,103 @@
+name: Security Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pyproject.toml"
+      - ".github/workflows/security.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "pyproject.toml"
+      - ".github/workflows/security.yml"
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  pip-audit:
+    name: pip-audit (core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package and pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          PYTHONPATH=. python -m pip install -e . pip-audit
+
+      - name: Run pip-audit
+        run: pip-audit
+
+  pip-audit-optional:
+    name: pip-audit (optional / lazy deps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Optional third-party SDKs can pull in transitive CVEs before upstream
+    # releases a fix; warn on PRs/pushes without blocking merges, and fail
+    # loudly on scheduled/manual audits.
+    continue-on-error: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install pip-audit
+        run: python -m pip install --upgrade pip pip-audit
+
+      - name: Resolve and audit optional dependency groups
+        run: |
+          set -uo pipefail
+          extras=$(python3 -c '
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              data = tomllib.load(f)
+          print(" ".join(data.get("project", {}).get("optional-dependencies", {}).keys()))
+          ')
+          failed=0
+          for extra in $extras; do
+            echo "=== Auditing optional group: ${extra} ==="
+            req_file="/tmp/req-${extra}.txt"
+            if ! PYTHONPATH=. uv pip compile pyproject.toml \
+              --extra "${extra}" \
+              --python-version 3.12 \
+              --no-header \
+              --no-annotate \
+              -o "${req_file}"; then
+              echo "::error::Failed to resolve optional group: ${extra}"
+              failed=1
+              continue
+            fi
+            if ! pip-audit -r "${req_file}" --no-deps --disable-pip; then
+              echo "::error::Vulnerabilities found in optional group: ${extra}"
+              failed=1
+            fi
+          done
+          exit "${failed}"

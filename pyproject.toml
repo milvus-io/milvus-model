@@ -29,6 +29,24 @@ classifiers = [
 
 dynamic = ["version"]
 
+[project.optional-dependencies]
+openai = ["openai>=1.12.0"]
+cohere = ["cohere>=5.10.0"]
+voyageai = ["voyageai>=0.2.0"]
+gemini = ["google-genai>=1.7.0"]
+mistral = ["mistralai"]
+nomic = ["nomic"]
+model2vec = ["model2vec"]
+onnx = ["huggingface-hub"]
+sentence-transformers = ["sentence-transformers", "huggingface-hub", "torch"]
+bge = ["FlagEmbedding>=1.3.3", "peft", "datasets", "torch"]
+instructor = ["InstructorEmbedding", "sentence-transformers", "huggingface-hub", "torch"]
+splade = ["torch"]
+bm25 = ["nltk>=3.9.1", "pyyaml", "requests"]
+bm25-zh = ["jieba"]
+bm25-ja = ["mecab-python3", "unidic-lite"]
+bm25-ko = ["konlpy", "kiwipiepy"]
+
 [project.urls]
 repository = "https://github.com/milvus-io/milvus-model"  # Update the repository URL
 

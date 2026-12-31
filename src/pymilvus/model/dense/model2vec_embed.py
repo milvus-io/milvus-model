@@ -28,7 +28,7 @@ class Model2VecEmbeddingFunction(BaseEmbeddingFunction):
         model_path = Path(model_source)
 
         if model_path.exists() and model_path.is_dir():
-            self.model = StaticModel.load_local(model_path)
+            self.model = StaticModel.from_pretrained(model_path)
         else:
             self.model = StaticModel.from_pretrained(model_source, **kwargs)
 

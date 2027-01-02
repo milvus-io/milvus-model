@@ -18,6 +18,9 @@ class OnnxEmbeddingFunction(BaseEmbeddingFunction):
         self.model_name = model_name
         onnx_model_path = hf_hub_download(repo_id=model_name, filename="model.onnx")
         self.ort_session = onnxruntime.InferenceSession(onnx_model_path)
+        self._needs_token_type_ids = any(
+            entry.name == "token_type_ids" for entry in self.ort_session.get_inputs()
+        )
         config = AutoConfig.from_pretrained(
            tokenizer_name
         )
@@ -40,15 +43,18 @@ class OnnxEmbeddingFunction(BaseEmbeddingFunction):
             data,
             padding="max_length",
             truncation=True,
-            # The ONNX model requires token_type_ids, even when the tokenizer omits them by default.
-            return_token_type_ids=True,
+            # The exported graph can require different inputs than the tokenizer defaults.
+            return_token_type_ids=self._needs_token_type_ids,
         )
 
         ort_inputs = {
             "input_ids": np.array(encoded_text["input_ids"]).astype("int64").reshape(1, -1),
             "attention_mask": np.array(encoded_text["attention_mask"]).astype("int64").reshape(1, -1),
-            "token_type_ids": np.array(encoded_text["token_type_ids"]).astype("int64").reshape(1, -1),
         }
+        if self._needs_token_type_ids:
+            ort_inputs["token_type_ids"] = np.asarray(
+                encoded_text["token_type_ids"], dtype=np.int64
+            ).reshape(1, -1)
 
         ort_outputs = self.ort_session.run(None, ort_inputs)
         ort_feat = ort_outputs[0]
